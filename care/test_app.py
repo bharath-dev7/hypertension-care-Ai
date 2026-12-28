@@ -25,6 +25,10 @@ class Monitoring(unittest.TestCase):
         self.post('login', name='ava', password='test1234')
         self.assertEqual(len(self.client.get('/api').json['state']['readings']),1)
 
+    def test_unknown_reading_id(self):
+        response = self.post('reading', sys=122, dia=78, when='2026-12-22T12:00', id='unknown', revision=0)
+        self.assertEqual(response.status_code, 400)
+
     def test_assessment(self):
         fields = dict(age=45, male=0, diabetes=0, currentSmoker=0, BMI=23, heartRate=73, when='today')
         result = self.post('assess',revision=0,**fields).json['state']['history'][0]

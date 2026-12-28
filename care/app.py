@@ -45,7 +45,10 @@ def update(state, action, data):
         when = datetime.strptime(data['when'], '%Y-%m-%dT%H:%M')
         if not 0 < d < s <= 400:
             raise ValueError()
-        key = data.get('id') or secrets.token_hex(8)
+        key = data.get('id')
+        if key is not None and key not in {r['id'] for r in state['readings']}:
+            raise ValueError()
+        key = key or secrets.token_hex(8)
         rows = [r for r in state['readings'] if r['id'] != key]
         rows.append(dict(id=key, sys=s, dia=d, when=when.isoformat(timespec='minutes')))
         state['readings'] = sorted(rows, key=lambda r:r['when'], reverse=True)

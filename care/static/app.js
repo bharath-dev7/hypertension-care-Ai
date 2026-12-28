@@ -13,7 +13,7 @@ function now() {
   return new Date(date - date.getTimezoneOffset()*60000).toISOString().slice(0,16)
 }
 const day = () => now().slice(0,10)
-const button = (title,action,id='',style='') => `<button type="button" class="${style}" data-action="${action}" data-id="${id}">${title}</button>`
+const button = (title,action,id='',style='') => `<button type="button" class="${style}" data-action="${action}" data-id="${escapeText(id)}">${title}</button>`
 const go = (title,index) => button(title,'go',index)
 const field = (name,label,type='number',value='',attrs='') => `<label>${label}<input required name="${name}" type="${type}" value="${escapeText(value)}" ${attrs}></label>`
 const card = (title,html) => `<section><h2>${title}</h2>${html}</section>`

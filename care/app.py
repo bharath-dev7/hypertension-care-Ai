@@ -1,0 +1,123 @@
+import json
+import os
+import secrets
+import sqlite3
+from datetime import datetime
+from flask import Flask, request, session, abort, g, send_from_directory
+from werkzeug.security import generate_password_hash, check_password_hash
+from model import ROOT, predict
+
+app = Flask(__name__)
+app.config.update(SECRET_KEY=os.getenv('CARE_SECRET') or secrets.token_hex(32),
+                  DATABASE=ROOT/'care.sqlite', SESSION_COOKIE_SAMESITE='Strict',
+                  MAX_CONTENT_LENGTH=16384)
+model = json.loads((ROOT/'baseline.json').read_text())
+initial = dict(readings=[], medicines=[], doses={}, history=[], consent=False, contact='')
+
+
+def database():
+    if 'db' not in g:
+        g.db = sqlite3.connect(app.config['DATABASE'])
+        g.db.execute('CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, password TEXT, state TEXT, revision INTEGER)')
+    return g.db
+
+
+@app.teardown_appcontext
+def close(error):
+    if 'db' in g:
+        g.db.close()
+
+
+@app.get('/')
+def index():
+    return send_from_directory(app.static_folder, 'index.html')
+
+
+def clean(value, limit=60):
+    if not isinstance(value, str) or not 0 < len(value.strip()) <= limit:
+        raise ValueError()
+    return value.strip()
+
+
+def update(state, action, data):
+    if action == 'reading':
+        s, d = int(data['sys']), int(data['dia'])
+        when = datetime.strptime(data['when'], '%Y-%m-%dT%H:%M')
+        if not 0 < d < s <= 400:
+            raise ValueError()
+        key = data.get('id') or secrets.token_hex(8)
+        rows = [r for r in state['readings'] if r['id'] != key]
+        rows.append(dict(id=key, sys=s, dia=d, when=when.isoformat(timespec='minutes')))
+        state['readings'] = sorted(rows, key=lambda r:r['when'], reverse=True)
+    elif action == 'delete':
+        state['readings'] = [r for r in state['readings'] if r['id'] != data['id']]
+    elif action == 'medicine':
+        time = datetime.strptime(data['time'], '%H:%M').strftime('%H:%M')
+        state['medicines'].append(dict(id=secrets.token_hex(8), name=clean(data['name']), time=time))
+    elif action == 'stop':
+        state['medicines'] = [m for m in state['medicines'] if m['id'] != data['id']]
+    elif action == 'dose':
+        day = datetime.strptime(data['day'], '%Y-%m-%d').date()
+        if data['status'] not in ('Taken','Skipped','Missed','Pending'):
+            raise ValueError()
+        med = next((m for m in state['medicines'] if m['id']==data['id']), None)
+        if not med:
+            raise ValueError()
+        state['doses'][str(day)+'/'+med['id']] = dict(day=str(day), name=med['name'], time=med['time'], status=data['status'])
+    elif action == 'assess':
+        state['history'].insert(0, dict(**predict(model, data), when=clean(data['when'], 40)))
+    elif action == 'consent':
+        state['consent'] = data.get('enabled') is True
+        state['contact'] = clean(data['contact']) if state['consent'] else ''
+    else:
+        raise ValueError()
+
+
+@app.route('/api', methods=['GET','POST'])
+def api():
+    db = database()
+    data = request.get_json() if request.method=='POST' else {}
+    if not isinstance(data, dict) or (request.method=='POST' and request.headers.get('X-Care')!='1'):
+        abort(400)
+    action = data.get('action')
+    try:
+        if action=='logout':
+            session.clear()
+        if action in ('login','register'):
+            name = clean(data['name'],32).lower()
+            password = clean(data['password'],128)
+            if len(password)<8:
+                return {'error':'Use at least eight characters.'},400
+            if action=='register':
+                with db:
+                    db.execute('INSERT INTO users VALUES (?,?,?,0)',(name,generate_password_hash(password),json.dumps(initial)))
+            else:
+                row = db.execute('SELECT password FROM users WHERE name=?',(name,)).fetchone()
+                if not row or not check_password_hash(row[0], password):
+                    return {'error':'Check your username and password.'},401
+            session.clear()
+            session['name'] = name
+        name = session.get('name')
+        if not name:
+            return {'name':None}
+        raw, revision = db.execute('SELECT state,revision FROM users WHERE name=?',(name,)).fetchone()
+        state = json.loads(raw)
+        if action and action not in ('login','register'):
+            update(state, action, data)
+            with db:
+                result = db.execute('UPDATE users SET state=?, revision=revision+1 WHERE name=? AND revision=?',
+                                    (json.dumps(state), name, revision))
+                if data['revision']!=revision or not result.rowcount:
+                    raise RuntimeError()
+            revision += 1
+        return dict(name=name, revision=revision, state=state, model=model)
+    except RuntimeError:
+        return {'error':'Data changed in another tab. Reload before saving.'},409
+    except sqlite3.IntegrityError:
+        return {'error':'Choose a different username.'},409
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return {'error':'Check all fields and ranges. Systolic must exceed diastolic.'},400
+
+
+if __name__=='__main__':
+    app.run(port=5050)

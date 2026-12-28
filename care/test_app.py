@@ -46,3 +46,25 @@ class Monitoring(unittest.TestCase):
         self.post('consent',revision=3,enabled=True,contact='Sam')
         state = self.post('consent',revision=4,enabled=False).json['state']
         self.assertEqual(state['contact'],'')
+
+    def test_research_workflow(self):
+        scenario = dict(target=120, variation=20, prescribed=4, taken=3, delay=15, window=60)
+        self.assertEqual(self.post('simulate', **scenario).status_code,400)
+        for revision, hour in enumerate(['08','10']):
+            self.post('reading',revision=revision,sys=200,dia=90,when='2026-12-21T'+hour+':00')
+        response = self.post('assess', revision=2, age=60, male=1, currentSmoker=1,
+                             diabetes=1, BMI=37, heartRate=90, when='today')
+        result = response.json['state']['history'][0]['research']
+        self.assertAlmostEqual(result['reference'] + sum(result['impacts'].values()),result['score'])
+        self.assertTrue(0 <= result['consistency'] <= 1)
+        scenario['target'] = 80
+        report = self.post('simulate',**scenario).json
+        self.assertAlmostEqual(report['trend'],1.25)
+        self.assertAlmostEqual(report['adherence'],.5625)
+        self.assertFalse(report['family'])
+        self.post('consent',revision=3,enabled=True,contact='Sam')
+        self.assertTrue(self.post('simulate',**scenario).json['family'])
+        self.post('consent',revision=4,enabled=False)
+        self.assertFalse(self.post('simulate',**scenario).json['family'])
+        scenario['window']=0
+        self.assertEqual(self.post('simulate',**scenario).status_code,400)

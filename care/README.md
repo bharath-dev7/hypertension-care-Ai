@@ -39,4 +39,16 @@ The outcome definition and prediction horizon are unknown. The app estimates the
 
 To retrain, run the virtual environment's Python with `care/model.py path/to/Hypertension-risk-model-main.csv`. This replaces baseline.json. Review the metrics, bump the model version for a changed fit and restart the app.
 
-Next priorities are to confirm the label definition, inspect the second dataset separately, verify UI workflows in a browser, and compare alternative learners with a separate validation partition. The paper's ensemble, bootstrap stability, composite scores, adaptive escalation and real messaging remain unimplemented. Never substitute simulated paper metrics for observed results.
+## Research tab
+
+Save an assessment and at least two BP readings. Research shows the ensemble probability, a reference probability, six signed feature contributions, bootstrap consistency and CRES. Earlier baseline-only assessments remain readable. Save a fresh assessment to generate research results.
+
+The frozen ensemble uses logistic regression, a five-tree random forest and five boosted trees. Weights are proportional to inverse validation Brier score. Identical predictor profiles share one partition. Training, validation and test contain 2,758, 617 and 843 examples. The holdout is shared with the previously reported baseline and has already been inspected. The ensemble measured ROC-AUC 0.7494 and Brier 0.1832. The original baseline remains the primary displayed model.
+
+To repeat training, install research-requirements.txt and run `python care/experiment.py path/to/source.csv` from the repository root. The web server loads the exported parameters with NumPy. The export is checked on validation examples against the fitted tree classifiers.
+
+The ensemble explanations enumerate all 64 feature coalitions using the training mean vector as a fixed reference. This is a reference-based Shapley explanation in probability units. Binary feature means may represent values outside the observed population. Consistency is one minus the mean per-feature population variance across 30 bootstrapped fits, normalized by the theoretical upper bound of 1. This choice can produce values close to one. CRES uses the paper's illustrative weights 0.6 and 0.4.
+
+The simulator uses equations 5–9 as printed. BPTS averages the latest systolic-to-target ratio and the population standard deviation of the latest two to seven systolic readings divided by a user-entered scale. MAI uses scenario dose counts and delay because the original log lacks actual ingestion timestamps. The simulator accepts delays from zero through the entered window. HES combines CRES, BPTS and MAI with weights 0.4, 0.35 and 0.25. BPTS and HES can exceed one. Reminder probability increases with HES using slope 8 and threshold 0.65. This follows the equation despite the opposite direction in the accompanying prose. Family eligibility requires current consent and HES above 0.75. Simulation occurs only when requested and never sends a message. None of these research parameters has clinical validation.
+
+Remaining external dependencies are an independently documented outcome, external evaluation data, and the second dataset when available.

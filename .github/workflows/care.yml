@@ -1,0 +1,19 @@
+name: Care tests
+on:
+  push:
+    branches: [production]
+    paths: ['care/**', '.github/workflows/care.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r care/requirements.txt
+      - run: node --check care/static/app.js
+      - run: python -m unittest discover -s care

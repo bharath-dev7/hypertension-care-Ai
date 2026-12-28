@@ -6,12 +6,15 @@ from datetime import datetime
 from flask import Flask, request, session, abort, g, send_from_directory
 from werkzeug.security import generate_password_hash, check_password_hash
 from model import ROOT, predict
+from experiment import explain
+from scores import calculate
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.getenv('CARE_SECRET') or secrets.token_hex(32),
                   DATABASE=ROOT/'care.sqlite', SESSION_COOKIE_SAMESITE='Strict',
                   MAX_CONTENT_LENGTH=16384)
 model = json.loads((ROOT/'baseline.json').read_text())
+ensemble = json.loads((ROOT/"ensemble.json").read_text())
 initial = dict(readings=[], medicines=[], doses={}, history=[], consent=False, contact='')
 
 
@@ -68,7 +71,8 @@ def update(state, action, data):
             raise ValueError()
         state['doses'][str(day)+'/'+med['id']] = dict(day=str(day), name=med['name'], time=med['time'], status=data['status'])
     elif action == 'assess':
-        state['history'].insert(0, dict(**predict(model, data), when=clean(data['when'], 40)))
+        baseline = predict(model, data)
+        state['history'].insert(0, dict(**baseline, research=explain(ensemble,data), when=clean(data['when'], 40)))
     elif action == 'consent':
         state['consent'] = data.get('enabled') is True
         state['contact'] = clean(data['contact']) if state['consent'] else ''
@@ -105,6 +109,11 @@ def api():
             return {'name':None}
         raw, revision = db.execute('SELECT state,revision FROM users WHERE name=?',(name,)).fetchone()
         state = json.loads(raw)
+        if action == 'simulate':
+            latest = next((r['research'] for r in state['history'] if 'research' in r), None)
+            if not latest or len(state['readings']) < 2:
+                return {'error':'Save a new assessment and two BP readings first.'},400
+            return calculate(latest['cres'],state['readings'],data,state['consent'])
         if action and action not in ('login','register'):
             update(state, action, data)
             with db:

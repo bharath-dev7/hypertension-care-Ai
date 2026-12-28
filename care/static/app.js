@@ -1,7 +1,7 @@
 const main = document.querySelector('main')
 const nav = document.querySelector('nav')
 const alertBox = document.querySelector('[role=alert]')
-const pages = ['Overview','Blood pressure','Assessment','Medication','Family support']
+const pages = ['Overview','Blood pressure','Assessment','Medication','Family support','Research']
 const labels = {age:'Age in years', male:'Sex in dataset', BMI:'BMI (kg/m²)', heartRate:'Heart rate (bpm)', diabetes:'Diabetes', currentSmoker:'Current smoker'}
 let user, state, page = 0, edit, busy = false
 
@@ -29,6 +29,12 @@ async function request(data) {
       body:JSON.stringify({...data, revision:user?.revision})} : {})
     const payload = await response.json()
     if (!response.ok) throw Error(payload.error || 'Unable to save')
+    if (data?.action === 'simulate') {
+      document.querySelector('#simulation').innerHTML = Object.entries(payload).map(([key,value])=>
+        row(({trend:'BP trend',adherence:'Medication adherence',hes:'Health engagement',reminder:'Reminder probability',family:'Family alert preview'})[key],
+        typeof value==='number'?value.toFixed(3):value?'Eligible':'Inactive')).join('')
+      return
+    }
     user = payload
     state = user.state
     edit = null
@@ -101,6 +107,19 @@ function medication() {
     card('Dose history',`<p>${logs.filter(r=>r.status==='Taken').length} taken out of ${logs.length} recorded doses</p>`+
       logs.map(r=>row(r.day+' · '+r.time+' '+escapeText(r.name),r.status)).join(''))
 }
+function research() {
+  const result = state.history.find(r=>r.research)?.research
+  if (!result) return card('Research model','<p>Save a new assessment to calculate ensemble explanations.</p>'+go('Open assessment',2))
+  const number = (name,label) => field(name,label,'number','','min="0" step="any"')
+  return card('Latest ensemble assessment','<p>Estimated probability of the CSV label · '+(100*result.score).toFixed(1)+'%</p>'+
+    row('Bootstrap consistency',result.consistency.toFixed(4))+row('Composite risk–explainability score',result.cres.toFixed(3))+
+    row('Reference probability',result.reference.toFixed(3))+
+    Object.entries(result.impacts).map(([k,v])=>row(labels[k],(v>=0?'+':'')+v.toFixed(4))).join(''))+
+    card('Simulate reminders','<p>Experiment with fictional parameters and your latest seven systolic readings. Enter dose totals for the period you are simulating. A higher engagement score raises the reminder probability in the printed equation. Family eligibility is a local preview.</p>'+
+    form('simulate','<div class="grid">'+number('target','Scenario systolic target (mmHg)')+number('variation','Variability reference (mmHg)')+
+    number('prescribed','Scheduled doses')+number('taken','Completed doses')+number('delay','Last dose delay (minutes)')+
+    number('window','Allowed delay window (minutes)')+'</div>','Run scenario')+'<div id="simulation" aria-live="polite"></div>')
+}
 function family() {
   return card('Family support preference','<p>This demo only records your choice. No messages or health information are sent.</p>'+
     (state.consent ? row('Enabled for '+escapeText(state.contact),button('Withdraw consent','revoke')) :
@@ -117,7 +136,7 @@ function render() {
   }
   nav.innerHTML = pages.map((title,i)=>button(title,'go',i,i===page?'active':'')).join('')
   main.innerHTML = '<small>ACADEMIC DEMO · '+escapeText(user.name)+'</small><h1>'+pages[page]+'</h1>'+
-    [overview,pressure,assessment,medication,family][page]()+'<small>Use fictional records only. No medical advice or emergency alerts.</small>'
+    [overview,pressure,assessment,medication,family,research][page]()+'<small>Use fictional records only. No medical advice or emergency alerts.</small>'
 }
 document.querySelector('#exit').onclick = ()=>request({action:'logout'})
 document.addEventListener('submit',event=>{

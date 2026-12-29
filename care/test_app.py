@@ -95,3 +95,20 @@ class Monitoring(unittest.TestCase):
             record_dose(state, dict(dose,takenAt='2026-12-20T09:31'), now)
         stop_schedule(state, 'a', now)
         self.assertEqual(adherence(state, datetime(2026,12,21,10))['prescribed'],3)
+
+    def test_demo_isolation_and_logged_simulation(self):
+        self.assertEqual(self.post('demo').status_code,409)
+        self.post('logout')
+        demo = self.post('demo').json
+        self.assertTrue(demo['demo'])
+        self.assertEqual(len(demo['state']['readings']),14)
+        log = demo['adherence']
+        report = self.post('simulate', source='log', target=120, variation=20, window=60,
+                           prescribed=1, taken=0, delay=60).json
+        expected = log['taken'] / log['prescribed'] * (1 - log['delay'] / 60)
+        self.assertAlmostEqual(report['adherence'], expected)
+        self.assertFalse(report['family'])
+        self.post('logout')
+        account = self.post('login',name='ava',password='test1234').json
+        self.assertFalse(account['demo'])
+        self.assertEqual(account['state']['history'],[])

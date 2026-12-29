@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from model import ROOT, predict
 from experiment import explain
 from scores import calculate
+from demo import demo_state
 from medication import add_schedule, record_dose, stop_schedule, adherence
 
 app = Flask(__name__)
@@ -43,6 +44,25 @@ def clean(value, limit=60):
     return value.strip()
 
 
+def assess(data):
+    baseline = predict(model, data)
+    profile = {field: float(data[field]) for field in model['fields']}
+    return dict(**baseline, research=explain(ensemble, data), when=clean(data['when'], 40), inputs=profile)
+
+
+def start_demo(db):
+    # Demo identifiers exceed the login name limit. Only the session cookie can open them.
+    now = datetime.now()
+    stamp = int(now.timestamp())
+    identity = f"demo/{stamp}/{secrets.token_hex(16)}"
+    with db:
+        db.execute("DELETE FROM users WHERE password='' AND name LIKE 'demo/%' AND name < ?",
+                   (f'demo/{stamp - 86400}/',))
+        db.execute('INSERT INTO users VALUES (?,?,?,0)', (identity, '', json.dumps(demo_state(now, assess))))
+    session.clear()
+    session.update(name=identity, demo=True)
+
+
 def update(state, action, data, now):
     if action == 'reading':
         s, d = int(data['sys']), int(data['dia'])
@@ -65,8 +85,7 @@ def update(state, action, data, now):
     elif action == 'dose':
         record_dose(state, data, now)
     elif action == 'assess':
-        baseline = predict(model, data)
-        state['history'].insert(0, dict(**baseline, research=explain(ensemble,data), when=clean(data['when'], 40)))
+        state['history'].insert(0, assess(data))
     elif action == 'consent':
         state['consent'] = data.get('enabled') is True
         state['contact'] = clean(data['contact']) if state['consent'] else ''
@@ -84,7 +103,14 @@ def api():
     if action is not None and not isinstance(action, str):
         return {'error':'Invalid action.'},400
     try:
+        if action == 'demo':
+            if session.get('name'):
+                return {'error':'Sign out before starting a new demo.'},409
+            start_demo(db)
         if action=='logout':
+            if session.get('demo'):
+                with db:
+                    db.execute("DELETE FROM users WHERE name=? AND password=''", (session['name'],))
             session.clear()
         if action in ('login','register'):
             name = clean(data['name'],32).lower()
@@ -101,7 +127,7 @@ def api():
             session.clear()
             session['name'] = name
         name = session.get('name')
-        if action and action not in ('login','register','logout'):
+        if action and action not in ('login','register','logout','demo'):
             if not name or data.get('expectedUser', name) != name:
                 return {'sessionExpired':True, 'error':'Your session changed. Reload or sign in again before saving.'},401
         if not name:
@@ -126,7 +152,7 @@ def api():
                 data.update(prescribed=summary['prescribed'], taken=summary['taken'],
                             delay=min(summary['delay'], float(data['window'])))
             return calculate(latest['cres'],state['readings'],data,state['consent'])
-        if action and action not in ('login','register'):
+        if action and action not in ('login','register','demo'):
             update(state, action, data, now)
             with db:
                 result = db.execute('UPDATE users SET state=?, revision=revision+1 WHERE name=? AND revision=?',
@@ -134,7 +160,8 @@ def api():
                 if data['revision']!=revision or not result.rowcount:
                     raise RuntimeError()
             revision += 1
-        return dict(name=name, revision=revision, state=state, model=model, adherence=adherence(state, now))
+        return dict(name=name, demo=session.get('demo', False), revision=revision,
+                    state=state, model=model, adherence=adherence(state, now))
     except RuntimeError:
         return {'error':'Data changed in another tab. Reload before saving.'},409
     except sqlite3.IntegrityError:

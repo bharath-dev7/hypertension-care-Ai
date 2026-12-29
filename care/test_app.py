@@ -25,6 +25,16 @@ class Monitoring(unittest.TestCase):
         self.post('login', name='ava', password='test1234')
         self.assertEqual(len(self.client.get('/api').json['state']['readings']),1)
 
+    def test_stale_tab_cannot_save_to_another_account(self):
+        row = dict(sys=122, dia=78, when='2026-12-22T12:00', revision=0, expectedUser='ava')
+        self.post('logout')
+        response = self.post('reading', **row)
+        self.assertEqual(response.status_code, 401)
+        self.assertTrue(response.json['sessionExpired'])
+        self.post('register', name='bob', password='test1234')
+        self.assertEqual(self.post('reading', **row).status_code, 401)
+        self.assertEqual(self.client.get('/api').json['state']['readings'], [])
+
     def test_unknown_reading_id(self):
         response = self.post('reading', sys=122, dia=78, when='2026-12-22T12:00', id='unknown', revision=0)
         self.assertEqual(response.status_code, 400)

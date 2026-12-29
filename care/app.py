@@ -87,6 +87,8 @@ def api():
     if not isinstance(data, dict) or (request.method=='POST' and request.headers.get('X-Care')!='1'):
         abort(400)
     action = data.get('action')
+    if action is not None and not isinstance(action, str):
+        return {'error':'Invalid action.'},400
     try:
         if action=='logout':
             session.clear()
@@ -105,9 +107,16 @@ def api():
             session.clear()
             session['name'] = name
         name = session.get('name')
+        if action and action not in ('login','register','logout'):
+            if not name or data.get('expectedUser', name) != name:
+                return {'sessionExpired':True, 'error':'Your session changed. Reload or sign in again before saving.'},401
         if not name:
             return {'name':None}
-        raw, revision = db.execute('SELECT state,revision FROM users WHERE name=?',(name,)).fetchone()
+        account = db.execute('SELECT state,revision FROM users WHERE name=?',(name,)).fetchone()
+        if account is None:
+            session.clear()
+            return {'name':None, 'sessionExpired':True, 'error':'Please sign in again.'},401
+        raw, revision = account
         state = json.loads(raw)
         if action == 'simulate':
             latest = next((r['research'] for r in state['history'] if 'research' in r), None)
@@ -128,7 +137,12 @@ def api():
     except sqlite3.IntegrityError:
         return {'error':'Choose a different username.'},409
     except (ValueError, KeyError, TypeError, OverflowError):
-        return {'error':'Check all fields and ranges. Systolic must exceed diastolic.'},400
+        messages = {
+            'reading': 'Enter a valid date and whole numbers. Systolic must exceed diastolic.',
+            'simulate': 'Check dose totals and the delay window. Completed doses cannot exceed scheduled doses.',
+            'assess': 'Check each value against the ranges shown on the form.',
+        }
+        return {'error': messages.get(action, 'Check that all required fields are filled in correctly.')},400
 
 
 if __name__=='__main__':

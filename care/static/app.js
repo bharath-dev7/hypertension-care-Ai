@@ -20,14 +20,33 @@ const card = (title,html) => `<section><h2>${title}</h2>${html}</section>`
 const form = (action,html,title) => `<form data-task="${action}">${html}<button>${title}</button></form>`
 const row = (a,b) => `<div class="row"><div>${a}</div><div class="actions">${b}</div></div>`
 
+function showSession(payload) {
+  user = payload
+  state = user.state
+  edit = null
+  if (!user.name) page = 0
+  render()
+}
+
 async function request(data) {
   if (busy) return
   busy = true
   alertBox.hidden = true
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 15000)
   try {
-    const response = await fetch('/api', data ? {method:'POST',headers:{'Content-Type':'application/json','X-Care':'1'},
-      body:JSON.stringify({...data, revision:user?.revision})} : {})
+    const options = {cache:'no-store', signal:controller.signal}
+    if (data) {
+      options.method = 'POST'
+      options.headers = {'Content-Type':'application/json','X-Care':'1'}
+      options.body = JSON.stringify({...data, revision:user?.revision, expectedUser:user?.name})
+    }
+    const response = await fetch('/api', options)
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw Error('The server returned an unexpected response. Check the address in the launcher.')
+    }
     const payload = await response.json()
+    if (payload.sessionExpired) showSession({name:null})
     if (!response.ok) throw Error(payload.error || 'Unable to save')
     if (data?.action === 'simulate') {
       document.querySelector('#simulation').innerHTML = Object.entries(payload).map(([key,value])=>
@@ -35,15 +54,22 @@ async function request(data) {
         typeof value==='number'?value.toFixed(3):value?'Eligible':'Inactive')).join('')
       return
     }
-    user = payload
-    state = user.state
-    edit = null
-    if (!user.name) page = 0
-    render()
+    showSession(payload)
   } catch (error) {
-    alertBox.textContent = error.message + ' · Tap to dismiss'
+    const message = error.name === 'AbortError' || error instanceof TypeError
+      ? 'Connection lost. Check the launcher window and reopen the address it shows.'
+      : error.message
+    if (!data) {
+      main.innerHTML = card('Unable to open dashboard',
+        '<p>'+escapeText(message)+'</p>'+button('Try again','retry'))
+      return
+    }
+    alertBox.textContent = message + ' · Tap to dismiss'
     alertBox.hidden = false
-  } finally { busy = false }
+  } finally {
+    clearTimeout(timeout)
+    busy = false
+  }
 }
 alertBox.onclick = () => alertBox.hidden = true
 
@@ -74,7 +100,7 @@ function overview() {
     <strong>${last ? last.sys+' / '+last.dia+' mmHg' : 'Start your log'}</strong>
     <p>${last ? last.when.replace('T',' ') : 'Track changes with dated readings.'}</p>${go('＋ Add reading',1)}</div>
     <div class="grid">${card('Today’s schedule',`<p>${next ? next.time+' · '+escapeText(next.name) : meds.length ? 'All doses logged' : 'No medication scheduled'}</p>`+go('Manage doses',3))}
-    ${card('Research assessment','<p>'+state.history.length+' saved assessments</p>'+go('Explore model',2))}</div>
+    ${card('Research assessment','<p>'+state.history.length+(state.history.length===1?' saved assessment':' saved assessments')+'</p>'+go('Explore model',2))}</div>
     ${card('Blood pressure trend',chart()+go('View log',1))}`
 }
 function pressure() {
@@ -151,6 +177,7 @@ document.addEventListener('submit',event=>{
 document.addEventListener('click',event=>{
   const {action,id} = event.target.dataset
   if (!action || busy) return
+  if (action==='retry') return request()
   if (action==='go' || action==='edit') {
     edit = action==='edit'? state.readings.find(r=>r.id===id):null
     if (action==='go') page = Number(id)

@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from model import ROOT, predict
 from experiment import explain
 from scores import calculate
+from medication import add_schedule, record_dose, stop_schedule, adherence
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.getenv('CARE_SECRET') or secrets.token_hex(32),
@@ -42,7 +43,7 @@ def clean(value, limit=60):
     return value.strip()
 
 
-def update(state, action, data):
+def update(state, action, data, now):
     if action == 'reading':
         s, d = int(data['sys']), int(data['dia'])
         when = datetime.strptime(data['when'], '%Y-%m-%dT%H:%M')
@@ -58,18 +59,11 @@ def update(state, action, data):
     elif action == 'delete':
         state['readings'] = [r for r in state['readings'] if r['id'] != data['id']]
     elif action == 'medicine':
-        time = datetime.strptime(data['time'], '%H:%M').strftime('%H:%M')
-        state['medicines'].append(dict(id=secrets.token_hex(8), name=clean(data['name']), time=time))
+        add_schedule(state, clean(data['name']), data, now)
     elif action == 'stop':
-        state['medicines'] = [m for m in state['medicines'] if m['id'] != data['id']]
+        stop_schedule(state, data['id'], now)
     elif action == 'dose':
-        day = datetime.strptime(data['day'], '%Y-%m-%d').date()
-        if data['status'] not in ('Taken','Skipped','Missed','Pending'):
-            raise ValueError()
-        med = next((m for m in state['medicines'] if m['id']==data['id']), None)
-        if not med:
-            raise ValueError()
-        state['doses'][str(day)+'/'+med['id']] = dict(day=str(day), name=med['name'], time=med['time'], status=data['status'])
+        record_dose(state, data, now)
     elif action == 'assess':
         baseline = predict(model, data)
         state['history'].insert(0, dict(**baseline, research=explain(ensemble,data), when=clean(data['when'], 40)))
@@ -118,20 +112,29 @@ def api():
             return {'name':None, 'sessionExpired':True, 'error':'Please sign in again.'},401
         raw, revision = account
         state = json.loads(raw)
+        now = datetime.now()
+        for medicine in state['medicines']:
+            medicine.setdefault('start', now.date().isoformat())
         if action == 'simulate':
             latest = next((r['research'] for r in state['history'] if 'research' in r), None)
             if not latest or len(state['readings']) < 2:
                 return {'error':'Save a new assessment and two BP readings first.'},400
+            if data.get('source') == 'log':
+                summary = adherence(state, now)
+                if not summary['prescribed'] or summary['delay'] is None:
+                    return {'error':'Log a timed dose or use a manual scenario.'},400
+                data.update(prescribed=summary['prescribed'], taken=summary['taken'],
+                            delay=min(summary['delay'], float(data['window'])))
             return calculate(latest['cres'],state['readings'],data,state['consent'])
         if action and action not in ('login','register'):
-            update(state, action, data)
+            update(state, action, data, now)
             with db:
                 result = db.execute('UPDATE users SET state=?, revision=revision+1 WHERE name=? AND revision=?',
                                     (json.dumps(state), name, revision))
                 if data['revision']!=revision or not result.rowcount:
                     raise RuntimeError()
             revision += 1
-        return dict(name=name, revision=revision, state=state, model=model)
+        return dict(name=name, revision=revision, state=state, model=model, adherence=adherence(state, now))
     except RuntimeError:
         return {'error':'Data changed in another tab. Reload before saving.'},409
     except sqlite3.IntegrityError:
@@ -139,6 +142,8 @@ def api():
     except (ValueError, KeyError, TypeError, OverflowError):
         messages = {
             'reading': 'Enter a valid date and whole numbers. Systolic must exceed diastolic.',
+            'dose': 'Choose an existing schedule and a time on the selected day, up to the current minute.',
+            'medicine': 'Enter a name and time. Start on or before today.',
             'simulate': 'Check dose totals and the delay window. Completed doses cannot exceed scheduled doses.',
             'assess': 'Check each value against the ranges shown on the form.',
         }

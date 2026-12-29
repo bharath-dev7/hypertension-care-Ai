@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from app import app, model
+from datetime import datetime
+from medication import adherence, record_dose, stop_schedule
 
 
 class Monitoring(unittest.TestCase):
@@ -48,10 +50,11 @@ class Monitoring(unittest.TestCase):
         self.assertEqual(self.post('assess',revision=1,**fields).status_code,400)
 
     def test_schedule_and_consent(self):
-        state = self.post('medicine',revision=0,name='Example',time='09:00').json['state']
+        today = datetime.now().date().isoformat()
+        state = self.post('medicine',revision=0,name='Example',time='09:00',start=today).json['state']
         key = state['medicines'][0]['id']
         for i,status in enumerate(['Taken','Skipped']):
-            state = self.post('dose',revision=i+1,id=key,day='2026-12-21',status=status).json['state']
+            state = self.post('dose',revision=i+1,id=key,day=today,status=status).json['state']
         self.assertEqual(len(state['doses']),1)
         self.post('consent',revision=3,enabled=True,contact='Sam')
         state = self.post('consent',revision=4,enabled=False).json['state']
@@ -78,3 +81,17 @@ class Monitoring(unittest.TestCase):
         self.assertFalse(self.post('simulate',**scenario).json['family'])
         scenario['window']=0
         self.assertEqual(self.post('simulate',**scenario).status_code,400)
+
+    def test_schedule_denominator_and_correction(self):
+        now = datetime(2026, 12, 20, 9, 30)
+        state = dict(medicines=[dict(id='a', name='Sample', time='09:00', start='2026-12-18')], doses={})
+        dose = dict(id='a', day='2026-12-20', status='Taken', takenAt='2026-12-20T09:15')
+        record_dose(state, dose, now)
+        report = adherence(state, now)
+        self.assertEqual((report['taken'],report['prescribed'],report['delay'],report['unlogged']), (1,3,15,2))
+        record_dose(state, dict(dose,status='Skipped'), now)
+        self.assertEqual(adherence(state, now)['taken'],0)
+        with self.assertRaises(ValueError):
+            record_dose(state, dict(dose,takenAt='2026-12-20T09:31'), now)
+        stop_schedule(state, 'a', now)
+        self.assertEqual(adherence(state, datetime(2026,12,21,10))['prescribed'],3)

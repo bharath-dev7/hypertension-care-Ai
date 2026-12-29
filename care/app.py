@@ -139,9 +139,19 @@ def api():
         raw, revision = account
         state = json.loads(raw)
         now = datetime.now()
-        for medicine in state['medicines']:
-            medicine.setdefault('start', now.date().isoformat())
+        # Older schedules have no start date. Anchor them once without inferring past doses.
+        if any('start' not in m for m in state['medicines']):
+            for medicine in state['medicines']:
+                medicine.setdefault('start', now.date().isoformat())
+            with db:
+                saved = db.execute('UPDATE users SET state=?, revision=revision+1 WHERE name=? AND revision=?',
+                                   (json.dumps(state), name, revision))
+                if not saved.rowcount:
+                    raise RuntimeError()
+            revision += 1
         if action == 'simulate':
+            if data.get('revision', revision) != revision:
+                raise RuntimeError()
             latest = next((r['research'] for r in state['history'] if 'research' in r), None)
             if not latest or len(state['readings']) < 2:
                 return {'error':'Save a new assessment and two BP readings first.'},400
@@ -161,7 +171,9 @@ def api():
                     raise RuntimeError()
             revision += 1
         return dict(name=name, demo=session.get('demo', False), revision=revision,
-                    state=state, model=model, adherence=adherence(state, now))
+                    state=state, model=model, adherence=adherence(state, now),
+                    evaluation=dict(auc=ensemble['metrics']['ensemble']['auc'],
+                                    testSize=ensemble['split'][2], replicas=len(ensemble['replicas'])))
     except RuntimeError:
         return {'error':'Data changed in another tab. Reload before saving.'},409
     except sqlite3.IntegrityError:

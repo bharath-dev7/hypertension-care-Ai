@@ -1,4 +1,7 @@
+import json
 import math
+import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +79,7 @@ class Monitoring(unittest.TestCase):
         self.assertAlmostEqual(report['adherence'],.5625)
         self.assertFalse(report['family'])
         self.post('consent',revision=3,enabled=True,contact='Sam')
+        self.assertEqual(self.post('simulate', revision=3, **scenario).status_code, 409)
         self.assertTrue(self.post('simulate',**scenario).json['family'])
         self.post('consent',revision=4,enabled=False)
         self.assertFalse(self.post('simulate',**scenario).json['family'])
@@ -96,11 +100,22 @@ class Monitoring(unittest.TestCase):
         stop_schedule(state, 'a', now)
         self.assertEqual(adherence(state, datetime(2026,12,21,10))['prescribed'],3)
 
+    def test_legacy_schedule_start_saved_once(self):
+        account = self.client.get('/api').json
+        account['state']['medicines'].append(dict(id='a', name='Sample', time='08:00'))
+        with closing(sqlite3.connect(app.config['DATABASE'])) as db, db:
+            db.execute("UPDATE users SET state=? WHERE name='ava'", (json.dumps(account['state']),))
+        upgraded = self.client.get('/api').json
+        self.assertEqual(upgraded['revision'], 1)
+        self.assertEqual(upgraded['state']['medicines'][0]['start'], datetime.now().date().isoformat())
+        self.assertEqual(self.client.get('/api').json['revision'], 1)
+
     def test_demo_isolation_and_logged_simulation(self):
         self.assertEqual(self.post('demo').status_code,409)
         self.post('logout')
         demo = self.post('demo').json
         self.assertTrue(demo['demo'])
+        self.assertGreater(demo['evaluation']['testSize'], 0)
         self.assertEqual(len(demo['state']['readings']),14)
         log = demo['adherence']
         report = self.post('simulate', source='log', target=120, variation=20, window=60,

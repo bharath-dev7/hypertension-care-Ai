@@ -319,6 +319,7 @@ function updateReminder() {
   hint.textContent = due.length+' scheduled '+(due.length===1?'dose needs':'doses need')+' a log. Review medication →'
 }
 function render() {
+  disconnectDevice()
   const shell = document.querySelector('#shell')
   shell.classList.toggle('signed-out',!user.name)
   const aside = document.querySelector('aside')

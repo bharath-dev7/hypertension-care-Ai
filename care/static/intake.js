@@ -4,9 +4,11 @@ function intakeTools(kind) {
   return `<div class="intake" data-kind="${kind}">
     <div class="actions">
       <button type="button" class="soft" data-scan>Scan report</button>
+      <button type="button" class="soft" data-device>${reading?'Connect BP monitor':'Connect heart rate sensor'}</button>
       <input type="file" hidden accept=".jpg,.jpeg,.png,.pdf" aria-label="Select report">
     </div>
     <small>Fictional reports only · JPG, PNG or PDF page 1 · 8 MB max. Scanned on this PC.</small>
+    <small>${reading?'Use a Bluetooth LE cuff with the Blood Pressure service.':'Use a watch or strap broadcasting the Bluetooth LE Heart Rate service.'} One reading per connection.</small>
     <div class="suggestion" role="status"></div>
   </div>`
 }

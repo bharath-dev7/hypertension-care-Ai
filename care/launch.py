@@ -35,7 +35,8 @@ def ensure_runtime():
 
 
 def check_server(port):
-    for path in ("/", "/static/app.js", "/static/charts.js", "/static/intake.js", "/static/style.css", "/api"):
+    for path in ("/", "/static/app.js", "/static/charts.js", "/static/intake.js",
+                 "/static/bluetooth.js", "/static/style.css", "/api"):
         connection = http.client.HTTPConnection(HOST, port, timeout=10)
         try:
             connection.request("GET", path)

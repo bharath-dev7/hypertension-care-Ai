@@ -26,6 +26,15 @@ On macOS/Linux substitute care/.venv/bin/python for the Windows executable. Open
 5. In **Research**, choose **Run scenario** with the dose log. Switch to manual values to compare scenarios. **Family support** lets you save or withdraw a preference. No messages are sent.
 6. Select **Exit demo** to delete that session's sample records. Starting another demo also removes abandoned demo accounts older than 24 hours. Use **Create account** for fictional records you want to keep.
 
+## Enter values with less typing
+
+- In **Assessment**, enable **Calculate BMI from height and weight**. Use centimetres and kilograms. Only the resulting BMI goes to the assessment API. Turn the option off to edit BMI directly.
+- In **Assessment** or **Blood pressure**, choose **Scan report** and select a fictional PNG, JPEG or unlocked PDF up to 8 MB. Windows OCR reads the first page on the local server. The app does not save the upload or raw text. Use clear English labels on separate lines, such as `BP 128/82 mmHg`, `Pulse 76 bpm`, `Age 46`, `Height 170 cm`, `Weight 70 kg` or `BMI 24.22`. Conflicting values for one label are omitted. The scanner uses height and weight in preference to printed BMI when both measurements are present. Enter the measurement date manually and verify all numbers against the source. This feature needs Windows PowerShell 5.1 and a Windows OCR language installed on the host.
+- In **Blood pressure**, choose **Connect BP monitor** and select a cuff advertising the standard Bluetooth LE Blood Pressure service (1810). Start a measurement after connecting. In **Assessment**, choose **Connect heart rate sensor** with a watch or strap broadcasting the Heart Rate service (180D). Use a Web Bluetooth capable browser on localhost or HTTPS and grant access in its device picker. Vendor-only apps and cloud histories are unsupported. Each connection ends after one reading, navigation, cancellation or timeout. Review the cuff time and enter it if missing.
+- Choose **Use values** to fill the current form, or **Discard**. Nothing from a scan or Bluetooth reading is saved until you submit the form. Keep using fictional test data. These inputs have no clinical validation.
+
+Run `python -m unittest discover -s care` and `node --test care/test_bluetooth.cjs` from the repository root. The Bluetooth tests use synthetic packets. To check hardware, compare the displayed value with the device screen and verify that discarding the preview leaves the form and history unchanged.
+
 ## Medication log
 
 All times are local to the demo laptop. Reminders refresh every 15 seconds while the dashboard is open. The seven-day summary covers today and the previous six calendar days. It counts scheduled doses due so far plus any early entries, once per date and schedule. Only entries marked Taken count as completed. Unlogged means no entry was saved and is distinct from an explicit Missed or Skipped entry. Stopping a schedule preserves its past slots. Schedules from older versions without a start date begin tracking on first load after the upgrade, retaining earlier logged entries.

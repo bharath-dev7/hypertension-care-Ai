@@ -17,18 +17,25 @@ care/.venv/Scripts/python.exe care/app.py
 
 On macOS/Linux substitute care/.venv/bin/python for the Windows executable. Open the printed URL (normally http://127.0.0.1:5050) and create a local account with an eight-character or longer password. SQLite persists records in care/care.sqlite. Restarting signs users out unless CARE_SECRET is supplied through the environment. Passwords are hashed. The database itself is unencrypted. Keep it local.
 
-## Walkthrough
+## Two-minute college demo
 
-1. Log two dated readings and verify the graph updates after editing one. Horizontal spacing follows reading order, not elapsed time.
-2. Try a fictional assessment within the displayed dataset ranges. Inspect signed contributions and the saved assessment history.
-3. Add a daily schedule. While signed in with the page open, pending reminders refresh every 15 seconds. Log a dose and correct its status. History counts only explicitly logged events.
-4. Enable a support preference with a nickname, then withdraw it. The demo stores this preference only. There are no external notifications.
-5. Sign in with a different account to check isolation.
+1. Start the app and select **Explore demo**. Each session gets a separate fictional profile with 14 BP readings, two assessments and two daily medication schedules.
+2. On **Overview**, change the chart range. The points are spaced by measurement time. Open **Blood pressure** and edit a reading to see the chart update.
+3. Open **Assessment** and explain which inputs raised or lowered the model score. The baseline bars use log odds. The ensemble bars in **Research** use percentage points. Neither score is a diagnosis.
+4. In **Medication**, log a dose or correct an existing entry. Use a fictional time on the same date, no later than the laptop clock. Check the seven-day summary.
+5. In **Research**, choose **Run scenario** with the dose log. Switch to manual values to compare scenarios. **Family support** lets you save or withdraw a preference. No messages are sent.
+6. Select **Exit demo** to delete that session's sample records. Starting another demo also removes abandoned demo accounts older than 24 hours. Use **Create account** for fictional records you want to keep.
+
+## Medication log
+
+All times are local to the demo laptop. Reminders refresh every 15 seconds while the dashboard is open. The seven-day summary covers today and the previous six calendar days. It counts scheduled doses due so far plus any early entries, once per date and schedule. Only entries marked Taken count as completed. Unlogged means no entry was saved and is distinct from an explicit Missed or Skipped entry. Stopping a schedule preserves its past slots. Schedules from older versions without a start date begin tracking on first load after the upgrade, retaining earlier logged entries.
 
 ## Code map
 
 - app.py handles Flask sessions, validated actions and SQLite persistence. Each account owns one versioned JSON record. Concurrent stale saves are rejected.
-- static/ contains the HTML shell, responsive CSS and browser JavaScript. No frontend build required.
+- static/app.js handles navigation and forms. static/charts.js draws BP trends and signed feature contributions. No frontend build is required.
+- demo.py creates sample records. medication.py handles schedules, corrections and seven-day totals.
+- launch.py checks the local server, API, styles and scripts before opening the browser.
 - model.py trains a logistic regression with NumPy and computes exact interventional linear SHAP contributions in log odds relative to training feature means. Contributions explain the model only.
 - baseline.json contains fitted coefficients, ranges and evaluation metadata. No retraining is needed to start.
 - test_app.py exercises account isolation, stale writes, prediction additivity and bounds, dose correction and consent removal.
@@ -51,6 +58,6 @@ To repeat training, install research-requirements.txt and run `python care/exper
 
 The ensemble explanations enumerate all 64 feature coalitions using the training mean vector as a fixed reference. This is a reference-based Shapley explanation in probability units. Binary feature means may represent values outside the observed population. Consistency is one minus the mean per-feature population variance across 30 bootstrapped fits, normalized by the theoretical upper bound of 1. This choice can produce values close to one. CRES uses the paper's illustrative weights 0.6 and 0.4.
 
-The simulator uses equations 5–9 as printed. BPTS averages the latest systolic-to-target ratio and the population standard deviation of the latest two to seven systolic readings divided by a user-entered scale. MAI uses scenario dose counts and delay because the original log lacks actual ingestion timestamps. The simulator accepts delays from zero through the entered window. HES combines CRES, BPTS and MAI with weights 0.4, 0.35 and 0.25. BPTS and HES can exceed one. Reminder probability increases with HES using slope 8 and threshold 0.65. This follows the equation despite the opposite direction in the accompanying prose. Family eligibility requires current consent and HES above 0.75. Simulation occurs only when requested and never sends a message. None of these research parameters has clinical validation.
+The simulator uses equations 5–9 as printed. BPTS averages the latest systolic-to-target ratio and the population standard deviation of the latest two to seven systolic readings divided by a user-entered scale. MAI uses the seven-day counts and the delay for the most recently scheduled dose marked Taken. Early entries contribute zero delay and the delay is capped at the entered window. With no completed doses, the completion fraction is zero. If the latest completed dose lacks a timestamp or no doses are scheduled in the window, use manual values. Manual delay must be between zero and the entered window. HES combines CRES, BPTS and MAI with weights 0.4, 0.35 and 0.25. BPTS and HES can exceed one. Reminder probability increases with HES using slope 8 and threshold 0.65. This follows the equation despite the opposite direction in the accompanying prose. Family eligibility requires current consent and HES above 0.75. Simulation occurs only when requested and never sends a message. None of these research parameters has clinical validation.
 
 Remaining external dependencies are an independently documented outcome, external evaluation data, and the second dataset when available.

@@ -1,7 +1,23 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HypertensionCare AI</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><b><span>♥</span> HypertensionCare AI</b><button id="exit" hidden>Sign out</button></header>
-<div id="shell"><nav></nav><main>Opening your dashboard…</main></div>
-<div role="alert" hidden></div>
-<script src="/static/app.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HypertensionCare AI</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="shell" class="signed-out">
+    <aside hidden>
+      <div id="logo"></div>
+      <nav aria-label="Main menu"></nav>
+      <div id="account"></div>
+    </aside>
+    <main>Opening your dashboard…</main>
+  </div>
+  <div role="alert" hidden></div>
+  <script src="/static/charts.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

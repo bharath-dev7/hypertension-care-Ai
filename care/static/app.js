@@ -168,6 +168,43 @@ function pressure() {
     ${edit?go('Cancel',1):''}</section></div>${card('Reading log',readingRows(state.readings))}`
 }
 
+function bmiCalculator() {
+  return `<div class="bmi-box">
+    <label class="bmi-choice"><input type="checkbox" id="autoBMI"> Calculate BMI from height and weight</label>
+    <div class="grid" id="measurements" hidden>
+      <label>Height (cm)<input type="number" id="heightCm" min="1" step="any" disabled></label>
+      <label>Weight (kg)<input type="number" id="weightKg" min="0.01" step="any" disabled></label>
+    </div><small id="bmiHint" role="status"></small></div>`
+}
+
+function updateBMI(form) {
+  const automatic = form.querySelector('#autoBMI').checked
+  const height = form.querySelector('#heightCm')
+  const weight = form.querySelector('#weightKg')
+  const output = form.elements.BMI
+  const hint = form.querySelector('#bmiHint')
+  form.querySelector('#measurements').hidden = !automatic
+  for (const field of [height,weight]) {
+    field.disabled = !automatic
+    field.required = automatic
+  }
+  output.readOnly = automatic
+  weight.setCustomValidity('')
+  hint.textContent = ''
+  if (!automatic) return
+  output.value = ''
+  if (!height.value || !weight.value || !height.validity.valid || !weight.validity.valid) return
+  const bmi = weight.valueAsNumber / (height.valueAsNumber / 100) ** 2
+  output.value = Number.isFinite(bmi) ? bmi.toFixed(2) : ''
+  if (!output.value || bmi < Number(output.min) || bmi > Number(output.max)) {
+    hint.textContent = 'Calculated BMI is outside the model range of '+output.min+'–'+output.max+'. Check the units.'
+    weight.setCustomValidity(hint.textContent)
+  } else hint.textContent = 'Calculated BMI · '+output.value+' kg/m²'
+}
+document.addEventListener('input',event=>{
+  if (event.target.matches('#autoBMI,#heightCm,#weightKg')) updateBMI(event.target.form)
+})
+
 function assessment() {
   const m = user.model
   const inputs = m.fields.map((key,i)=>{
@@ -185,7 +222,7 @@ function assessment() {
   </details>`).join('')
   return `<div class="columns"><section><h2>Sample profile</h2>
     <p>The dataset’s “Risk” label has an unverified meaning and time horizon. This estimate cannot guide diagnosis or treatment.</p>
-    ${form('assess','<div class="grid">'+inputs+'</div>','Calculate and explain')}
+    ${form('assess',bmiCalculator()+'<div class="grid">'+inputs+'</div>','Calculate and explain')}
     <p class="note">Logistic regression · ROC-AUC ${m.metrics.auc} on ${m.metrics.test} held-out profiles</p></section>
     <section><h2>Assessment history</h2>${history || empty('Submit a profile to see the model’s output and the contribution of each input.')}</section></div>`
 }

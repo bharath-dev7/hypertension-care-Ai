@@ -132,4 +132,5 @@ def api():
 
 
 if __name__=='__main__':
-    app.run(port=5050)
+    from launch import serve
+    serve(app, open_browser=False)

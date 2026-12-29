@@ -4,7 +4,9 @@ Local academic prototype. Use fictional profiles only. The branch name productio
 
 ## Run on Windows
 
-From the repository root on the production branch, use Python 3.12 or newer.
+Extract the project ZIP or check out the production branch. With Python 3.12 or newer installed, double-click **Start-Care.cmd** at the repository root. Leave the console open during the demo. The launcher opens your browser once the page, scripts, CSS and SQLite-backed API respond. If 5050 is busy, use the address printed in the console. Press Ctrl+C to stop. For a startup test that exits immediately, run `.\Start-Care.cmd --check` from PowerShell.
+
+The launcher uses the project's virtual environment when available. If Python cannot import Flask or NumPy, it sets up the project environment and installs the runtime requirements there. Start it once while online before an offline demo. For a manual setup from the repository root, run the following commands.
 
 ```powershell
 python -m venv care/.venv
@@ -13,7 +15,7 @@ care/.venv/Scripts/python.exe -m unittest discover -s care
 care/.venv/Scripts/python.exe care/app.py
 ```
 
-On macOS/Linux substitute care/.venv/bin/python for the Windows executable. Open http://127.0.0.1:5050 and create a local account with an eight-character or longer password. SQLite persists records in care/care.sqlite. Restarting signs users out unless CARE_SECRET is supplied through the environment. Passwords are hashed. The database itself is unencrypted. Keep it local.
+On macOS/Linux substitute care/.venv/bin/python for the Windows executable. Open the printed URL (normally http://127.0.0.1:5050) and create a local account with an eight-character or longer password. SQLite persists records in care/care.sqlite. Restarting signs users out unless CARE_SECRET is supplied through the environment. Passwords are hashed. The database itself is unencrypted. Keep it local.
 
 ## Walkthrough
 

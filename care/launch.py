@@ -2,6 +2,7 @@
 import argparse
 import http.client
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -53,13 +54,27 @@ def check_server(port):
 def serve(app, open_browser, check_only=False):
     from werkzeug.serving import make_server
 
+    port = 5050
+    # On Windows a reusable socket may bind successfully even with a listener
+    # on this port, sending the startup checks to the wrong instance.
+    if sys.platform == 'win32':
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                probe.bind((HOST, port))
+            except OSError:
+                port = 0
     try:
-        server = make_server(HOST, 5050, app, threaded=True)
+        server = make_server(HOST, port, app, threaded=True)
     except SystemExit as error:
         if error.code != 1:
             raise
-        print("Port 5050 is unavailable. Trying a free local port.", flush=True)
         server = make_server(HOST, 0, app, threaded=True)
+
+    if server.server_port != 5050:
+        print("Port 5050 is unavailable. Using a free local port.", flush=True)
+        # Cookies are scoped by host, so separate the two local sessions.
+        app.config['SESSION_COOKIE_NAME'] = f'care_{server.server_port}'
 
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()

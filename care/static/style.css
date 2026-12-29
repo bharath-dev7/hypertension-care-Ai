@@ -82,6 +82,12 @@ label{display:block;font-size:14px;font-weight:600;min-width:0}
 input,select{display:block;width:100%;min-width:0;min-height:45px;border:1px solid #c4d4d6;border-radius:10px;padding:10px 12px;margin:6px 0 16px;background:white;font-weight:400}
 .grid{gap:0 12px}
 form+button{margin-top:10px}
+.intake{margin:12px 0 18px}
+.intake small{display:block;margin:8px 0}
+.intake button{min-height:38px;padding:8px 12px}
+.intake button:disabled{opacity:.6;cursor:progress}
+.suggestion:not(:empty){padding:12px 14px;background:#f3f8f8;border-left:3px solid var(--teal);border-radius:8px;font-size:14px}
+.suggestion button{margin:3px 6px 0 0}
 .bmi-box{padding:12px 14px;margin-bottom:16px;background:#f3f8f8;border-radius:12px}
 .bmi-choice{display:flex;align-items:center;gap:10px;cursor:pointer}
 .bmi-choice input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--teal)}

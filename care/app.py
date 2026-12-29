@@ -9,6 +9,7 @@ from model import ROOT, predict
 from experiment import explain
 from scores import calculate
 from demo import demo_state
+import reports
 from medication import add_schedule, record_dose, stop_schedule, adherence
 
 app = Flask(__name__)
@@ -91,6 +92,23 @@ def update(state, action, data, now):
         state['contact'] = clean(data['contact']) if state['consent'] else ''
     else:
         raise ValueError()
+
+
+@app.post('/api/report')
+def scan_report():
+    if request.headers.get('X-Care') != '1' or not session.get('name'):
+        return {'error': 'Sign in before scanning a report.'}, 401
+    if not database().execute('SELECT 1 FROM users WHERE name=?', (session['name'],)).fetchone():
+        return {'error': 'Sign in again before scanning.'}, 401
+    if not request.content_length or request.content_length > reports.LIMIT:
+        return {'error': 'Choose a report up to 8 MB.'}, 413
+    request.max_content_length = reports.LIMIT
+    try:
+        response = app.json.response(fields=reports.scan(request.get_data(cache=False)))
+    except reports.ScanError as error:
+        return {'error': str(error)}, error.status
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.route('/api', methods=['GET','POST'])

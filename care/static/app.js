@@ -162,6 +162,7 @@ function readingRows(rows,editable=true) {
 function pressure() {
   return `<div class="split"><section id="trend">${pressurePlot(state.readings,period)}</section>
    <section id="entry"><h2>${edit?'Edit reading':'New reading'}</h2>
+   ${edit?'':intakeTools('reading')}
    ${form('reading','<div class="grid">'+field('sys','Systolic','number',edit?.sys,'min="2" max="400" placeholder="mmHg"')+
       field('dia','Diastolic','number',edit?.dia,'min="1" max="399" placeholder="mmHg"')+'</div>'+
       field('when','Local date and time','datetime-local',edit?.when || now()),'Save reading')}
@@ -222,6 +223,7 @@ function assessment() {
   </details>`).join('')
   return `<div class="columns"><section><h2>Sample profile</h2>
     <p>The dataset’s “Risk” label has an unverified meaning and time horizon. This estimate cannot guide diagnosis or treatment.</p>
+    ${intakeTools('assess')}
     ${form('assess',bmiCalculator()+'<div class="grid">'+inputs+'</div>','Calculate and explain')}
     <p class="note">Logistic regression · ROC-AUC ${m.metrics.auc} on ${m.metrics.test} held-out profiles</p></section>
     <section><h2>Assessment history</h2>${history || empty('Submit a profile to see the model’s output and the contribution of each input.')}</section></div>`
